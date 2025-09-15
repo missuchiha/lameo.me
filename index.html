@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lameo by Yulduz chan</title>
+<style>
+  /* =========================
+     Lameo — Single-file app
+     - registration modal
+     - modals for Profile, Messages, Add Post
+     - posts add/delete by users only
+     - data stored in localStorage
+     - page is vertically scrollable
+     ========================= */
+
+  :root{
+    --bg:#0f0b13;
+    --card:#141018;
+    --accent:#8a4ef6;
+    --accent-2:#6f3be8;
+    --muted:#bdb7d6;
+    --glass: rgba(255,255,255,0.03);
+    --light:#f5f6fb;
+  }
+
+  /* Base layout & typography */
+  html,body{height:100%;margin:0;padding:0;font-family:Inter,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#09060a 0%, #0b0820 100%);color:#eee;overflow-y:auto}
+  .topbar{position:sticky;top:0;z-index:90;height:64px;background:linear-gradient(90deg, rgba(138,78,246,0.12), rgba(111,59,232,0.06));display:flex;align-items:center;gap:12px;padding:10px 18px;backdrop-filter: blur(6px);border-bottom:1px solid rgba(255,255,255,0.02)}
+  .logo{font-weight:800;font-size:20px;color:var(--accent);display:flex;align-items:center;gap:10px}
+  .logo small{font-size:12px;color:var(--muted);font-weight:600}
+  .top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .btn{background:var(--accent);border:none;padding:8px 12px;border-radius:10px;color:#fff;cursor:pointer;font-weight:700}
+  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);font-weight:600}
+  a{color:var(--accent);text-decoration:none}
+
+  /* Page grid */
+  .page{max-width:1280px;margin:84px auto 64px;padding:0 18px;display:grid;grid-template-columns:280px 1fr 360px;gap:18px;box-sizing:border-box}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.03)}
+  .small{font-size:12px;color:var(--muted)}
+  .muted{color:var(--muted)}
+
+  /* Left column */
+  .left .menu-item{display:flex;align-items:center;gap:10px;padding:12px;border-radius:8px;cursor:pointer}
+  .left .menu-item:hover{background:rgba(255,255,255,0.02)}
+  .search{display:flex;gap:8px;margin-bottom:12px}
+  .search input{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff}
+
+  /* Center feed */
+  .feed{display:flex;flex-direction:column;gap:14px}
+  .post{border-radius:12px;overflow:hidden}
+  .post .meta{display:flex;align-items:center;gap:10px;padding:12px}
+  .avatar{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+  .post-media{background:#000;display:flex;align-items:center;justify-content:center;position:relative;padding:8px}
+  .post-media img{max-width:100%;border-radius:8px}
+  .post-actions{display:flex;justify-content:space-between;padding:8px 12px;align-items:center}
+  .like-btn{cursor:pointer;font-weight:700}
+  .comment-list{padding:0 12px 12px}
+  .comment{font-size:14px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,0.02)}
+  .composer{display:flex;gap:8px;padding:8px}
+  .composer input{flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff}
+
+  /* Right column chat & profile */
+  .right{display:flex;flex-direction:column;gap:12px}
+  .chat-window{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;max-height:460px;overflow:hidden}
+  .messages{flex:1;overflow:auto;padding:6px}
+  .msg{padding:8px;border-radius:10px;margin:6px 0;max-width:80%}
+  .msg.me{background:linear-gradient(90deg,var(--accent),var(--accent-2));align-self:flex-end;color:#fff}
+  .msg.them{background:rgba(255,255,255,0.02);align-self:flex-start}
+  .chat-input{display:flex;gap:8px;padding-top:6px}
+  .chat-input input{flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff}
+
+  /* Floating action */
+  .float-right-buttons{position:fixed;right:22px;bottom:110px;display:flex;flex-direction:column;gap:8px;z-index:80}
+  .float-btn{width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,var(--accent),var(--accent-2));border:none;color:#fff;font-weight:700;cursor:pointer}
+
+  /* Modals common */
+  .modal { display:none; position:fixed; inset:0; z-index:200; background: rgba(0,0,0,0.55); align-items:center; justify-content:center; padding:20px; }
+  .modal .modal-card { width:100%; max-width:700px; border-radius:12px; background:linear-gradient(180deg, #fff, #f7f7fb); color:#111; padding:18px; box-shadow:0 20px 60px rgba(0,0,0,0.6); position:relative; }
+  .modal .modal-card h3{margin:0 0 10px 0}
+  .modal .close-x{position:absolute;right:14px;top:12px;font-size:20px;cursor:pointer}
+  .modal .row{display:flex;gap:10px;align-items:center}
+  .modal input[type="text"], .modal input[type="password"], .modal textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(0,0,0,0.12);box-sizing:border-box}
+  .modal textarea{min-height:100px;resize:vertical}
+
+  /* registration modal (styled purple) */
+  .reg-modal .modal-card{max-width:420px;background:linear-gradient(180deg,#e9dffb,#f7f2ff);color:#21083c}
+  .reg-modal .modal-card h2{color:#3b1466;margin-top:0}
+  .reg-modal .btn-primary{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#fff;padding:10px 12px;border-radius:8px;border:none;font-weight:700}
+
+  /* small screens */
+  @media (max-width:1000px){
+    .page{grid-template-columns:1fr;gap:12px;margin:70px 12px 40px}
+    .right{order:3}
+    .left{order:1}
+    .card{margin-bottom:10px}
+  }
+
+  /* utility */
+  .danger{background:#ff5a5a;color:#fff;padding:6px 10px;border-radius:8px;border:none;cursor:pointer}
+  .icon-btn{background:transparent;border:0;color:inherit;cursor:pointer;font-size:16px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+  <!-- TOPBAR -->
+  <div class="topbar" role="banner">
+    <div class="logo">Lameo <small>by Yulduz chan</small></div>
+    <div class="muted" style="margin-left:14px">Simple private prototype — local only</div>
+    <div class="top-actions" role="navigation">
+      <div class="card notif" style="padding:6px 10px;border-radius:10px;display:flex;align-items:center;gap:8px;background:transparent;border:0">
+        🔔 <span id="notifText" class="small">Notifications: <span id="notifCount">0</span></span>
+      </div>
+      <button class="btn ghost" id="openProfileBtn" title="Open profile modal">Profile</button>
+      <button class="btn ghost" id="openMessagesBtn" title="Open messages modal">Messages</button>
+      <button class="btn" id="openAddPostBtn" title="Add a post">Add post</button>
+      <button class="btn" id="logoutBtn" title="Logout">Logout</button>
+    </div>
+  </div>
+
+  <!-- PAGE GRID -->
+  <main class="page" role="main">
+    <!-- LEFT -->
+    <aside class="left" aria-label="Left sidebar">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Menu</strong></div>
+          <div class="small">v1.0</div>
+        </div>
+        <div style="margin-top:12px" class="search">
+          <input id="searchPeople" placeholder="Search users..." />
+          <button class="btn ghost" id="searchBtn">Search</button>
+        </div>
+
+        <div style="margin-top:8px">
+          <div class="menu-item" id="menuFeed" role="button">🏠 Feed</div>
+          <div class="menu-item" id="menuAllPosts" role="button">🗂 My posts</div>
+          <div class="menu-item" id="menuFriends" role="button">👥 Friends</div>
+          <div class="menu-item" id="menuNotifications" role="button">🔔 Notifications</div>
+        </div>
+
+        <hr style="border:0;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0" />
+        <div>
+          <strong>Account</strong>
+          <div class="small" id="leftUser">— Not logged in —</div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px;flex-direction:column">
+          <button class="btn" id="openRegisterBtn">Register / Login</button>
+          <input type="file" id="profilePicInput" accept="image/*" />
+        </div>
+      </div>
+
+      <div style="height:12px"></div>
+
+      <div class="card">
+        <strong>About</strong>
+        <p class="small" style="margin-top:8px">Lameo — simplified local prototype. lameo by Yulduz chan.</p>
+        <p style="margin-top:8px"><a href="https://instagram.com/_miss_uchiha_1" target="_blank">@_miss_uchiha_1</a></p>
+      </div>
+    </aside>
+
+    <!-- CENTER -->
+    <section aria-live="polite">
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Compose</strong></div>
+          <div class="small">Add text & optional image</div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+          <input id="quickPostText" placeholder="What's new?" style="flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff" />
+          <input type="file" id="quickPostFile" accept="image/*" />
+          <button class="btn" id="quickPostBtn">Post</button>
+        </div>
+      </div>
+
+      <div id="feed" class="feed" aria-label="Feed"></div>
+      <div style="height:120px"></div>
+    </section>
+
+    <!-- RIGHT -->
+    <aside class="right" aria-label="Right sidebar">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Chat</strong></div>
+          <div class="small">Open messages → modal</div>
+        </div>
+        <div style="margin-top:8px">
+          <div style="display:flex;gap:8px">
+            <input id="friendToAdd" placeholder="Add friend (username)" style="flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff" />
+            <button class="btn" id="addFriendBtn">Add</button>
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <div class="tabs" style="display:flex;gap:8px">
+            <button class="btn ghost" id="openPersonalChats">Personal</button>
+            <button class="btn ghost" id="openAllChats">Global</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>Profile</strong>
+          <div class="small">Click Profile button</div>
+        </div>
+        <div id="profileCard" style="margin-top:8px"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- FLOAT ACTIONS -->
+  <div class="float-right-buttons" aria-hidden="true">
+    <button class="float-btn" id="fabAddPost" title="Add post">＋</button>
+  </div>
+
+  <!-- FOOTER -->
+  <footer style="text-align:center;margin:40px 0 80px;color:var(--muted)" aria-hidden="true">Lameo — prototype • local demo</footer>
+
+  <!-- ================ MODALS ================== -->
+
+  <!-- Overlay + Registration modal -->
+  <div id="modalOverlay" class="modal" aria-hidden="true" style="display:none;align-items:center;justify-content:center;">
+    <!-- overlay wrapper, content will show specific modal -->
+  </div>
+
+  <!-- Registration / Login Modal -->
+  <div id="registerModal" class="modal reg-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="close-x" id="regClose">✕</div>
+      <h2 style="margin-top:0">Register / Login</h2>
+      <p class="small">Create an account or login. Local only (stored in this browser).</p>
+
+      <div style="margin-top:12px">
+        <label class="small">Username</label>
+        <input type="text" id="regUsername" placeholder="username" />
+      </div>
+      <div style="margin-top:8px">
+        <label class="small">Password</label>
+        <input type="password" id="regPassword" placeholder="password" />
+      </div>
+      <div style="margin-top:8px">
+        <label class="small">Confirm password (for register)</label>
+        <input type="password" id="regConfirm" placeholder="confirm password" />
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn-primary btn" id="doRegisterBtn">Register</button>
+        <button class="btn ghost" id="doLoginBtn">Login</button>
+        <button class="btn btn-ghost" id="regCancelBtn">Cancel</button>
+      </div>
+
+      <div style="margin-top:10px" class="small muted">Tip: Use small usernames (no spaces). Passwords are stored locally (not secure).</div>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profileModal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="close-x" id="profileClose">✕</div>
+      <h3>Profile</h3>
+      <div id="profileModalContent"></div>
+    </div>
+  </div>
+
+  <!-- Messages Modal -->
+  <div id="messagesModal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="close-x" id="messagesClose">✕</div>
+      <h3>Messages</h3>
+      <div style="display:flex;gap:10px;margin-bottom:8px">
+        <input id="messageTo" placeholder="To (username) — leave empty for global" />
+        <button class="btn" id="openThreadBtn">Open</button>
+      </div>
+      <div id="messagesThread" style="max-height:300px;overflow:auto;padding:6px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:#fff"></div>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <input id="messageInput" placeholder="Write a message..." />
+        <button class="btn" id="sendMessageBtn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Post Modal -->
+  <div id="addPostModal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="close-x" id="addPostClose">✕</div>
+      <h3>Add Post</h3>
+      <div style="margin-top:8px">
+        <label class="small">Text</label>
+        <textarea id="modalPostText" placeholder="Write something..."></textarea>
+      </div>
+      <div style="margin-top:8px">
+        <label class="small">Image (optional)</label>
+        <input type="file" id="modalPostImage" accept="image/*" />
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn" id="modalPostAddBtn">Add Post</button>
+        <button class="btn ghost" id="modalPostCancelBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* =========================
+   Lameo app logic (single file)
+   - stores data in localStorage under curated keys
+   - supports: registration, login, adding/deleting posts, opening modals
+   - messages: global and 1:1
+   ========================= */
+
+const LS = {
+  users: 'lameo_users_v2',
+  current: 'lameo_current_v2',
+  posts: 'lameo_posts_v2',
+  chats: 'lameo_chats_v2',
+  global: 'lameo_global_v2',
+  notes: 'lameo_notes_v2'
+};
+
+const uid = ()=>Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const now = ()=> new Date().toLocaleString();
+
+function load(key, def){ try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : def } catch(e){ return def } }
+function save(key, val){ localStorage.setItem(key, JSON.stringify(val)) }
+
+let users = load(LS.users, {});
+let posts = load(LS.posts, []);
+let chats = load(LS.chats, {});
+let globalChat = load(LS.global, []);
+let notifications = load(LS.notes, []);
+let currentUser = load(LS.current, null);
+
+/* ========== UI references ========== */
+const leftUser = document.getElementById('leftUser');
+const feedEl = document.getElementById('feed');
+const quickPostText = document.getElementById('quickPostText');
+const quickPostFile = document.getElementById('quickPostFile');
+const quickPostBtn = document.getElementById('quickPostBtn');
+const openRegisterBtn = document.getElementById('openRegisterBtn');
+const profileCard = document.getElementById('profileCard');
+const notifCount = document.getElementById('notifCount');
+
+const openProfileBtn = document.getElementById('openProfileBtn');
+const openMessagesBtn = document.getElementById('openMessagesBtn');
+const openAddPostBtn = document.getElementById('openAddPostBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+
+const fabAddPost = document.getElementById('fabAddPost');
+
+const regModal = document.getElementById('registerModal');
+const regClose = document.getElementById('regClose');
+const doRegisterBtn = document.getElementById('doRegisterBtn');
+const doLoginBtn = document.getElementById('doLoginBtn');
+const regCancelBtn = document.getElementById('regCancelBtn');
+const regUsername = document.getElementById('regUsername');
+const regPassword = document.getElementById('regPassword');
+const regConfirm = document.getElementById('regConfirm');
+
+const profileModal = document.getElementById('profileModal');
+const profileClose = document.getElementById('profileClose');
+const profileModalContent = document.getElementById('profileModalContent');
+
+const messagesModal = document.getElementById('messagesModal');
+const messagesClose = document.getElementById('messagesClose');
+const messageTo = document.getElementById('messageTo');
+const openThreadBtn = document.getElementById('openThreadBtn');
+const messagesThread = document.getElementById('messagesThread');
+const messageInput = document.getElementById('messageInput');
+const sendMessageBtn = document.getElementById('sendMessageBtn');
+
+const addPostModal = document.getElementById('addPostModal');
+const addPostClose = document.getElementById('addPostClose');
+const modalPostText = document.getElementById('modalPostText');
+const modalPostImage = document.getElementById('modalPostImage');
+const modalPostAddBtn = document.getElementById('modalPostAddBtn');
+const modalPostCancelBtn = document.getElementById('modalPostCancelBtn');
+
+const modalOverlay = document.getElementById('modalOverlay');
+
+const profilePicInput = document.getElementById('profilePicInput');
+const searchPeople = document.getElementById('searchPeople');
+const searchBtn = document.getElementById('searchBtn');
+const friendToAdd = document.getElementById('friendToAdd');
+const addFriendBtn = document.getElementById('addFriendBtn');
+
+const openPersonalChats = document.getElementById('openPersonalChats');
+const openAllChats = document.getElementById('openAllChats');
+
+const menuFeed = document.getElementById('menuFeed');
+const menuAllPosts = document.getElementById('menuAllPosts');
+const menuFriends = document.getElementById('menuFriends');
+const menuNotifications = document.getElementById('menuNotifications');
+
+/* ========== util ========== */
+function saveAll(){
+  save(LS.users, users);
+  save(LS.posts, posts);
+  save(LS.chats, chats);
+  save(LS.global, globalChat);
+  save(LS.notes, notifications);
+  save(LS.current, currentUser);
+  updateUI();
+}
+function notify(text){
+  notifications.unshift({text, ts: now()});
+  saveAll();
+}
+function updateNotifications(){
+  notifCount.innerText = notifications.length;
+  if(notifications.length) document.getElementById('notifText').title = notifications.slice(0,5).map(n=>n.text).join('\n');
+}
+
+/* ========== Modal helpers ========== */
+function showModal(mod){
+  mod.style.display = 'flex';
+  modalOverlay.style.display = 'block';
+  modalOverlay.setAttribute('aria-hidden','false');
+  mod.setAttribute('aria-hidden','false');
+}
+function hideModal(mod){
+  mod.style.display = 'none';
+  modalOverlay.style.display = 'none';
+  modalOverlay.setAttribute('aria-hidden','true');
+  mod.setAttribute('aria-hidden','true');
+}
+
+/* ========== Registration/Login ========== */
+openRegisterBtn.onclick = ()=> showModal(regModal);
+regClose.onclick = ()=> hideModal(regModal);
+regCancelBtn.onclick = ()=> hideModal(regModal);
+
+doRegisterBtn.onclick = ()=>{
+  const u = (regUsername.value||'').trim();
+  const p = regPassword.value||'';
+  const c = regConfirm.value||'';
+  if(!u || !p || !c){ alert('Fill all fields'); return; }
+  if(p !== c){ alert('Passwords do not match'); return; }
+  if(users[u]){ alert('Username taken'); return; }
+  users[u] = {password:p, avatar:null, followers:[], following:[], blocked:[]};
+  currentUser = u;
+  notify(`@${u} registered`);
+  saveAll();
+  hideModal(regModal);
+  setTimeout(()=> alert('Registered and logged in!'), 50);
+  regUsername.value=''; regPassword.value=''; regConfirm.value='';
+}
+
+doLoginBtn.onclick = ()=>{
+  const u = (regUsername.value||'').trim();
+  const p = regPassword.value||'';
+  if(!u || !p){ alert('Enter username & password'); return; }
+  if(users[u] && users[u].password === p){ currentUser = u; saveAll(); hideModal(regModal); alert('Logged in'); regUsername.value=''; regPassword.value=''; regConfirm.value=''; }
+  else alert('Invalid credentials');
+}
+
+/* ========== Profile display + modal ========== */
+openProfileBtn.onclick = ()=>{
+  if(!currentUser){ alert('Please login'); return; }
+  populateProfileModal(currentUser);
+  showModal(profileModal);
+}
+profileClose.onclick = ()=> hideModal(profileModal);
+
+function populateProfileCard(){
+  const el = profileCard;
+  el.innerHTML = '';
+  if(!currentUser){ el.innerHTML = '<div class="small">Not logged in</div>'; return; }
+  const u = users[currentUser];
+  const avatarHTML = u.avatar ? `<img src="${u.avatar}" style="width:80px;height:80px;border-radius:50%;object-fit:cover">` : `<div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(90deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:800">${currentUser[0]?.toUpperCase()}</div>`;
+  el.innerHTML = `
+    <div style="display:flex;gap:12px;align-items:center">
+      <div>${avatarHTML}</div>
+      <div>
+        <div><strong>@${currentUser}</strong></div>
+        <div class="small">Posts: ${posts.filter(p=>p.author===currentUser).length}</div>
+        <div style="margin-top:8px"><button class="btn" id="editProfileBtn">Edit profile</button></div>
+      </div>
+    </div>
+  `;
+  const editBtn = document.getElementById('editProfileBtn');
+  editBtn.onclick = ()=> {
+    const newPass = prompt('Change password (leave empty to keep):');
+    if(newPass) { users[currentUser].password = newPass; saveAll(); alert('Password changed'); }
+  }
+}
+
+function populateProfileModal(username){
+  const u = users[username];
+  profileModalContent.innerHTML = '';
+  if(!u){ profileModalContent.innerHTML = '<div class="small">User not found</div>'; return; }
+  const avatarHTML = u.avatar ? `<img src="${u.avatar}" style="width:120px;height:120px;border-radius:8px;object-fit:cover">` : `<div style="width:120px;height:120px;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:36px;color:#fff">${username[0]?.toUpperCase()}</div>`;
+  const html = `
+    <div style="display:flex;gap:14px;align-items:flex-start">
+      <div>${avatarHTML}</div>
+      <div style="flex:1">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>@${username}</strong><div class="small">Joined: unknown</div></div>
+          <div>
+            ${username===currentUser?'<button class="btn ghost" id="logoutProfileBtn">Logout</button>':'<button class="btn" id="sendFriendReq">Add friend</button>'}
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <strong>Posts</strong>
+          <div id="modalUserPosts" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+  `;
+  profileModalContent.innerHTML = html;
+  const modalUserPosts = document.getElementById('modalUserPosts');
+  const ups = posts.filter(p=>p.author===username).sort((a,b)=>b.ts - a.ts);
+  if(ups.length===0) modalUserPosts.innerHTML = '<div class="small">No posts</div>';
+  else ups.forEach(p=>{
+    const d = document.createElement('div');
+    d.className='card';
+    d.style.marginBottom='8px';
+    d.innerHTML = `<div style="font-size:13px;margin-bottom:6px"><strong>${p.author}</strong> • <span class="small">${new Date(p.ts).toLocaleString()}</span></div><div>${p.text ? `<div style="margin-bottom:8px">${escapeHtml(p.text)}</div>` : ''}${p.img?`<img src="${p.img}" style="max-width:100%;border-radius:8px" />`:''}</div>`;
+    modalUserPosts.appendChild(d);
+  });
+
+  if(username!==currentUser){
+    const sendFriendReq = document.getElementById('sendFriendReq');
+    sendFriendReq.onclick = ()=> {
+      if(!currentUser){ alert('Login first'); return; }
+      if(!users[currentUser].following.includes(username)){
+        users[currentUser].following.push(username);
+        users[username].followers.push(currentUser);
+        notify(`@${currentUser} followed @${username}`);
+        saveAll();
+        alert('Friend added');
+      } else alert('Already friend');
+    }
+  } else {
+    const logoutProfileBtn = document.getElementById('logoutProfileBtn');
+    logoutProfileBtn.onclick = ()=> {
+      currentUser = null; saveAll(); hideModal(profileModal); alert('Logged out');
+    }
+  }
+}
+
+/* ========== Messages modal ========== */
+openMessagesBtn.onclick = ()=> {
+  if(!currentUser){ alert('Please login'); return; }
+  messagesThread.innerHTML = '<div class="small muted">Open a thread (global or by username)</div>';
+  showModal(messagesModal);
+}
+messagesClose.onclick = ()=> hideModal(messagesModal);
+
+openThreadBtn.onclick = ()=> {
+  const to = (messageTo.value||'').trim();
+  if(!to) renderGlobalMessages();
+  else renderThreadWith(to);
+}
+
+function keyFor(a,b){ return [a,b].sort().join('|') }
+
+function renderGlobalMessages(){
+  messagesThread.innerHTML = '';
+  if(globalChat.length===0){ messagesThread.innerHTML = '<div class="small muted">No global messages</div>'; return; }
+  globalChat.slice().sort((a,b)=>a.ts-b.ts).forEach(m=>{
+    const d = document.createElement('div');
+    d.className = 'msg '+(m.from===currentUser?'me':'them');
+    d.innerHTML = `<div style="font-size:14px">${escapeHtml(m.text)}</div><div class="small">${m.from} • ${new Date(m.ts).toLocaleString()}</div>`;
+    messagesThread.appendChild(d);
+  });
+  messagesThread.scrollTop = messagesThread.scrollHeight;
+}
+
+function renderThreadWith(username){
+  messagesThread.innerHTML = '';
+  if(!users[username]){ messagesThread.innerHTML = '<div class="small muted">User not found</div>'; return; }
+  const k = keyFor(currentUser, username);
+  const thread = chats[k] || [];
+  if(thread.length===0){ messagesThread.innerHTML = '<div class="small muted">No messages in thread</div>'; return; }
+  thread.slice().sort((a,b)=>a.ts-b.ts).forEach(m=>{
+    const d = document.createElement('div');
+    d.className = 'msg '+(m.from===currentUser?'me':'them');
+    d.innerHTML = `<div style="font-size:14px">${m.type==='image'?`<img src="${m.text}" style="max-width:220px;border-radius:8px">` : escapeHtml(m.text)}</div><div class="small">${m.from} • ${new Date(m.ts).toLocaleString()}</div>`;
+    messagesThread.appendChild(d);
+  });
+  messagesThread.scrollTop = messagesThread.scrollHeight;
+}
+
+sendMessageBtn.onclick = ()=>{
+  if(!currentUser){ alert('Login first'); return; }
+  const t = (messageTo.value||'').trim();
+  const txt = (messageInput.value||'').trim();
+  if(!txt) return;
+  if(!t){
+    // global
+    globalChat.push({from:currentUser, text:txt, ts:Date.now()});
+    notify(`@${currentUser} to global: ${txt.slice(0,30)}`);
+    saveAll();
+    renderGlobalMessages();
+    messageInput.value='';
+  } else {
+    if(!users[t]){ alert('User not found'); return; }
+    const k = keyFor(currentUser, t);
+    chats[k] = chats[k] || [];
+    chats[k].push({from:currentUser,to:t,text:txt,type:'text',ts:Date.now()});
+    notify(`@${currentUser} -> @${t}`);
+    saveAll();
+    renderThreadWith(t);
+    messageInput.value='';
+  }
+}
+
+/* ========== Add Post modal ========== */
+fabAddPost.onclick = ()=> {
+  if(!currentUser){ alert('Please login'); return; }
+  modalPostText.value=''; modalPostImage.value='';
+  showModal(addPostModal);
+}
+openAddPostBtn.onclick = ()=> {
+  if(!currentUser){ alert('Please login'); return; }
+  modalPostText.value=''; modalPostImage.value='';
+  showModal(addPostModal);
+}
+addPostClose.onclick = ()=> hideModal(addPostModal);
+modalPostCancelBtn.onclick = ()=> hideModal(addPostModal);
+
+modalPostAddBtn.onclick = async ()=>{
+  if(!currentUser){ alert('Login first'); return; }
+  const text = (modalPostText.value||'').trim();
+  let imgData = null;
+  if(modalPostImage.files && modalPostImage.files[0]){
+    imgData = await fileToDataURL(modalPostImage.files[0]);
+  }
+  if(!text && !imgData){ alert('Add text or image'); return; }
+  const newPost = {id:uid(), author:currentUser, text, img:imgData, likes:[],comments:[],ts:Date.now()};
+  posts.push(newPost);
+  notify(`@${currentUser} added a post`);
+  saveAll();
+  hideModal(addPostModal);
+  renderFeed(currentFilter);
+}
+
+/* Quick composer in center */
+quickPostBtn.onclick = async ()=>{
+  if(!currentUser){ alert('Please login'); return; }
+  const text = (quickPostText.value||'').trim();
+  let img = null;
+  if(quickPostFile.files && quickPostFile.files[0]) img = await fileToDataURL(quickPostFile.files[0]);
+  if(!text && !img){ alert('Add text or image'); return; }
+  const p = {id:uid(), author:currentUser, text, img, likes:[],comments:[],ts:Date.now()};
+  posts.push(p);
+  notify(`@${currentUser} quick-posted`);
+  saveAll();
+  quickPostText.value=''; quickPostFile.value='';
+  renderFeed(currentFilter);
+}
+
+/* ========== Posts: render, delete, like, comment (only user can delete own posts) ========== */
+let currentFilter = 'all';
+
+function renderFeed(filter='all'){
+  feedEl.innerHTML = '';
+  const list = posts.slice().sort((a,b)=>b.ts - a.ts).filter(p=> filter==='all' ? true : (filter==='mine' ? p.author===currentUser : true));
+  if(list.length===0){
+    feedEl.innerHTML = '<div class="card small">No posts yet — be the first to add!</div>';
+    return;
+  }
+  list.forEach(p=>{
+    const postDiv = document.createElement('div');
+    postDiv.className='card post';
+    postDiv.style.padding = '12px';
+    postDiv.innerHTML = `
+      <div class="meta">
+        <div class="avatar">${p.author[0] ? p.author[0].toUpperCase() : '?'}</div>
+        <div style="flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><strong class="user-link" data-user="${p.author}">@${p.author}</strong> <span class="small" style="margin-left:8px">${new Date(p.ts).toLocaleString()}</span></div>
+            <div class="small">ID:${p.id.slice(0,6)}</div>
+          </div>
+          ${p.text?`<div style="margin-top:8px">${escapeHtml(p.text)}</div>`:''}
+        </div>
+      </div>
+      ${p.img?`<div class="post-media" style="margin-top:10px"><img src="${p.img}" alt="post image"></div>`:''}
+      <div class="post-actions" style="margin-top:10px">
+        <div>
+          <button class="icon-btn like-btn" data-id="${p.id}">❤️ ${p.likes.length}</button>
+          <span style="margin-left:12px" class="small">💬 ${p.comments.length}</span>
+        </div>
+        <div>
+          ${p.author===currentUser?`<button class="danger" data-del="${p.id}">Delete</button>`:''}
+          <button class="btn ghost user-open" data-user="${p.author}">View</button>
+        </div>
+      </div>
+      <div class="comment-list" id="comments-${p.id}"></div>
+      <div class="composer">
+        <input placeholder="Add comment..." id="comment-input-${p.id}" />
+        <button class="btn" data-cid="${p.id}">Comment</button>
+      </div>
+    `;
+    feedEl.appendChild(postDiv);
+
+    // render comments
+    const commentsEl = document.getElementById(`comments-${p.id}`);
+    (p.comments || []).forEach(c=>{
+      const cdiv = document.createElement('div');
+      cdiv.className='comment';
+      cdiv.innerHTML = `<strong>@${c.user}</strong> <span class="small">${new Date(c.ts).toLocaleString()}</span><div>${escapeHtml(c.text)}</div>`;
+      commentsEl.appendChild(cdiv);
+    });
+  });
+
+  // bind like buttons
+  document.querySelectorAll('.like-btn').forEach(b=>{
+    b.onclick = ()=>{
+      if(!currentUser){ alert('Login first'); return; }
+      const id = b.dataset.id;
+      const p = posts.find(x=>x.id===id);
+      if(!p) return;
+      if(p.likes.includes(currentUser)) p.likes = p.likes.filter(u=>u!==currentUser);
+      else p.likes.push(currentUser);
+      saveAll();
+      renderFeed(filter);
+    }
+  });
+
+  // bind delete buttons
+  document.querySelectorAll('button[data-del]').forEach(b=>{
+    b.onclick = ()=>{
+      const id = b.dataset.del;
+      const p = posts.find(x=>x.id===id);
+      if(!p) return;
+      if(p.author !== currentUser){ alert('Not allowed'); return; }
+      if(!confirm('Delete this post?')) return;
+      posts = posts.filter(x=>x.id!==id);
+      notify(`@${currentUser} deleted a post`);
+      saveAll(); renderFeed(filter);
+    }
+  });
+
+  // bind comment buttons
+  document.querySelectorAll('.btn[data-cid]').forEach(b=>{
+    b.onclick = ()=>{
+      const id = b.dataset.cid;
+      const inp = document.getElementById('comment-input-'+id);
+      const text = (inp.value||'').trim();
+      if(!currentUser){ alert('Login first'); return; }
+      if(!text) return;
+      const p = posts.find(x=>x.id===id);
+      p.comments = p.comments || [];
+      p.comments.push({user:currentUser,text,ts:Date.now()});
+      notify(`@${currentUser} commented`);
+      saveAll();
+      renderFeed(filter);
+    }
+  });
+
+  // bind user links
+  document.querySelectorAll('.user-link').forEach(el=>{
+    el.onclick = ()=> { const u = el.dataset.user; populateProfileModal(u); showModal(profileModal); }
+  });
+
+  // bind view buttons
+  document.querySelectorAll('.user-open').forEach(el=>{
+    el.onclick = ()=> { const u = el.dataset.user; populateProfileModal(u); showModal(profileModal); }
+  });
+}
+
+/* ========== friends & search ========== */
+addFriendBtn.onclick = ()=>{
+  if(!currentUser){ alert('Login first'); return; }
+  const nick = (friendToAdd.value||'').trim();
+  if(!nick){ alert('Enter username'); return; }
+  if(!users[nick]){ alert('User not found'); return; }
+  if(nick===currentUser){ alert('Cannot add yourself'); return; }
+  if(!users[currentUser].following.includes(nick)){
+    users[currentUser].following.push(nick);
+    users[nick].followers.push(currentUser);
+    notify(`@${currentUser} followed @${nick}`);
+    saveAll();
+    alert('Friend added');
+    friendToAdd.value='';
+  } else alert('Already following');
+}
+
+searchBtn.onclick = ()=>{
+  const q = (searchPeople.value||'').trim().toLowerCase();
+  if(!q) return;
+  const found = Object.keys(users).filter(u=>u.toLowerCase().includes(q));
+  if(found.length===0) return alert('No users found');
+  populateProfileModal(found[0]);
+  showModal(profileModal);
+}
+
+/* ========== profile pic upload ========== */
+profilePicInput.onchange = async (e)=>{
+  if(!currentUser){ alert('Login first'); profilePicInput.value=''; return; }
+  const f = e.target.files[0]; if(!f) return;
+  const data = await fileToDataURL(f);
+  users[currentUser].avatar = data;
+  saveAll();
+  alert('Avatar updated');
+  profilePicInput.value='';
+  populateProfileCard();
+}
+
+/* ========== utility small features ========== */
+function fileToDataURL(file){
+  return new Promise((res,rej)=>{
+    const reader = new FileReader();
+    reader.onload = ()=> res(reader.result);
+    reader.onerror = err=> rej(err);
+    reader.readAsDataURL(file);
+  });
+}
+function escapeHtml(str){ return (str||'').toString().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* ========== initial UI bindings ========== */
+document.getElementById('openProfileBtn').addEventListener('click', ()=> {
+  if(!currentUser){ alert('Login first'); return; }
+  populateProfileCard();
+  populateProfileModal(currentUser);
+  showModal(profileModal);
+});
+
+document.getElementById('openMessagesBtn').addEventListener('click', ()=> {
+  if(!currentUser){ alert('Login first'); return; }
+  messageTo.value=''; messageInput.value='';
+  messagesThread.innerHTML = '<div class="small muted">Choose global or enter username</div>';
+  showModal(messagesModal);
+});
+
+document.getElementById('openAddPostBtn').addEventListener('click', ()=> {
+  if(!currentUser){ alert('Login first'); return; }
+  modalPostText.value=''; modalPostImage.value='';
+  showModal(addPostModal);
+});
+
+document.getElementById('logoutBtn').addEventListener('click', ()=> {
+  currentUser = null; saveAll(); alert('Logged out'); updateUI();
+});
+
+document.getElementById('fabAddPost').addEventListener('click', ()=> {
+  if(!currentUser){ alert('Login first'); return; }
+  modalPostText.value=''; modalPostImage.value='';
+  showModal(addPostModal);
+});
+
+/* menu buttons */
+menuFeed.onclick = ()=> { currentFilter='all'; renderFeed('all'); window.scrollTo({top:0,behavior:'smooth'}); }
+menuAllPosts.onclick = ()=> { currentFilter='mine'; renderFeed('mine'); window.scrollTo({top:0,behavior:'smooth'}); }
+menuFriends.onclick = ()=> { 
+  if(!currentUser){ alert('Login first'); return; }
+  const list = users[currentUser].following || [];
+  alert('Following: ' + (list.length?list.join(', '):'none'));
+}
+menuNotifications.onclick = ()=> { if(notifications.length===0) alert('No notifications'); else alert(notifications.map(n=>`${n.ts}: ${n.text}`).join('\n\n')); }
+
+/* chat tabs */
+openPersonalChats.onclick = ()=> {
+  if(!currentUser){ alert('Login first'); return; }
+  updateChatList();
+  messagesThread.innerHTML = '<div class="small muted">Select friend and open thread</div>';
+  showModal(messagesModal);
+}
+openAllChats.onclick = ()=> {
+  if(!currentUser){ alert('Login first'); return; }
+  renderGlobalMessages();
+  showModal(messagesModal);
+}
+
+/* update UI */
+function updateUI(){
+  leftUser.innerText = currentUser ? '@'+currentUser : '— Not logged in —';
+  updateNotifications();
+  renderFeed(currentFilter);
+  populateProfileCard();
+  // update messages area if open
+  if(messagesModal.style.display === 'flex' && messageTo.value==='') renderGlobalMessages();
+}
+
+/* initial demo removed — start empty per request (no default posts) */
+saveAll();
+updateUI();
+
+/* Accessibility: clicking overlay closes modals */
+modalOverlay.onclick = ()=>{
+  document.querySelectorAll('.modal').forEach(m=>{ if(m.style.display==='flex') hideModal(m); });
+}
+
+/* Utility: ensure keyboard escape closes top modal */
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape'){
+    document.querySelectorAll('.modal').forEach(m=>{ if(m.style.display==='flex') hideModal(m); });
+  }
+});
+
+/* Clean note: app is local-only. For multi-user real-time you'd need a backend. */
+/* End of script */
+</script>
+</body>
+</html>
